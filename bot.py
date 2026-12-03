@@ -6,6 +6,9 @@ import threading
 bot=telebot.TeleBot("9289776932:AAHz3pqqCnfLfb-Pk9qz9eHsHaTFPEmlYy4")
 
 tasks=[]
+habits=[]
+user_chat_id=None
+count=0
 
 try:
     with open("tasks.txt", "r", encoding="utf-8") as f:
@@ -14,6 +17,12 @@ try:
 except FileNotFoundError:
     pass
 
+try:
+    with open("habits.txt", "r", encoding="utf-8") as f:
+        for line in f:
+            habits.append(line.strip())
+except FileNotFoundError:
+    pass
 
 def save_tasks():
     with open("tasks.txt", "w", encoding="utf-8") as f:
@@ -27,7 +36,8 @@ def start_message(message):
     btn2=types.KeyboardButton("Мои задачи")
     btn3=types.KeyboardButton("Удалить задачу")
     btn4 = types.KeyboardButton("Напомнить")
-    markup.add(btn1, btn2, btn3, btn4)
+    btn5=types.KeyboardButton("Мои привычки")
+    markup.add(btn1, btn2, btn3, btn4, btn5)
     
     bot.send_message(message.chat.id, "Выбери действие: ", reply_markup=markup)
 
@@ -52,7 +62,8 @@ def save_task(message):
     btn2=types.KeyboardButton("Мои задачи")
     btn3=types.KeyboardButton("Удалить задачу")
     btn4 = types.KeyboardButton("Напомнить")
-    markup.add(btn1, btn2, btn3, btn4)
+    btn5=types.KeyboardButton("Мои привычки")
+    markup.add(btn1, btn2, btn3, btn4, btn5)
     bot.send_message(message.chat.id, "Задача добавлена", reply_markup=markup)
     
     
@@ -67,7 +78,8 @@ def save_changes(message):
     btn2=types.KeyboardButton("Мои задачи")
     btn3=types.KeyboardButton("Удалить задачу")
     btn4 = types.KeyboardButton("Напомнить")
-    markup.add(btn1, btn2, btn3, btn4)
+    btn5=types.KeyboardButton("Мои привычки")
+    markup.add(btn1, btn2, btn3, btn4, btn5)
     if message.text in tasks:
         tasks.remove(message.text)
         save_tasks()
@@ -85,7 +97,6 @@ def send_reminder_later(chat_id, seconds, text):
     bot.send_message(chat_id, f"Напоминание: {text}")
     
 def save_reminder(message):
-    # bot.send_message(message.chat.id, "Я запомнил: " + message.text)
     parts=message.text.split(" ", 1)# Разбиваем только 1 раз по первому пробелу
     if len(parts)<2:
         bot.send_message(message.chat.id, "Неверный формат")
@@ -102,10 +113,10 @@ def save_reminder(message):
     except ValueError:
         bot.send_message(message.chat.id, "Неверный формат времени. Используй ЧЧ:ММ (например, 15:30)")
         return
-    # bot.send_message(message.chat.id, f"Время: {parts[0]}, задача: {parts[1]}")
+    
 
-    bot.send_message(message.chat.id, f"Сейчас: {now}")
-    bot.send_message(message.chat.id, f"Напоминание: {reminder_time}")
+    # print(f"Сейчас: {now}")
+    # print(f"Напоминание: {reminder_time}")
     
     difference=reminder_time-now
     seconds_to_wait=difference.total_seconds()
@@ -117,6 +128,73 @@ def save_reminder(message):
     # bot.send_message(message.chat.id, f"Ждать секунд: {seconds_to_wait}")
     threading.Thread(target=send_reminder_later, args=(message.chat.id, seconds_to_wait, text_str)).start()
     bot.send_message(message.chat.id, f"Ок! Напомню в {time_str}")
+    
+@bot.message_handler(func=lambda message: message.text=="Мои привычки")
+def ask_habit(message):
+    bot.send_message(message.chat.id, "Напиши привычку, котороую надо выполнять")
+    bot.register_next_step_handler(message, save_habit)
+    
+def save_habit(message):
+    global user_chat_id
+    user_chat_id=message.chat.id
+    habit_str = f"{message.text}|0"
+    habits.append(habit_str)
+    
+    with open('habits.txt', 'a', encoding='utf-8') as f:
+        f.write(habit_str + "\n")
+    
+    bot.send_message(message.chat.id, "Привычка добавлена")
+    threading.Thread(target=evening_check).start()
+    
+def evening_check():
+    global user_chat_id
+    now=datetime.datetime.now()
+    
+    target_time=now.replace(hour=8, minute=46,second=0, microsecond=0)
+    
+    if target_time<now:
+        target_time+=datetime.timedelta(days=1)
+        
+    second_to_wait=(target_time-now).total_seconds()
+    
+    time.sleep(second_to_wait)
+    
+    if user_chat_id is not None:
+        markup=types.ReplyKeyboardMarkup(resize_keyboard=True, one_time_keyboard=True)
+        btn_yes=types.KeyboardButton("Да")
+        btn_no=types.KeyboardButton("Нет")
+        markup.add(btn_yes, btn_no)
+        
+        
+        habit_name=habits[0].split("|")[0]
+        bot.send_message(user_chat_id, f"Ты выполнил свою привычку '{habit_name}'?", reply_markup=markup)
+
+@bot.message_handler(func=lambda message: message.text in ['Да', 'Нет'])
+def handler_habit_answer(message):
+    markup = types.ReplyKeyboardMarkup(resize_keyboard=True)
+    btn1 = types.KeyboardButton("Добавить задачу")
+    btn2 = types.KeyboardButton("Мои задачи")
+    btn3 = types.KeyboardButton("Удалить задачу")
+    btn4 = types.KeyboardButton("Напомнить")
+    btn5 = types.KeyboardButton("Мои привычки")
+    markup.add(btn1, btn2, btn3, btn4, btn5)
+    
+    
+    if message.text=='Да':
+        global count
+        count+=1
+        
+        habit_parts=habits[0].split("|")
+        new_habit_str=f"{habit_parts[0]}|{count}"
+        habits[0]=new_habit_str
+        
+        with open("habits.txt", "w", encoding="utf-8") as f:
+            for h in habits:
+                f.write(h+"\n")
+                
+        bot.send_message(message.chat.id, f"Хорошая работа! Ты выполняешь эту привычку {count} дней подряд", reply_markup=markup)
+    else:
+        bot.send_message(message.chat.id, "Ничего страшного, завтра будет новый день!", reply_markup=markup)
 bot.polling()
     
     
