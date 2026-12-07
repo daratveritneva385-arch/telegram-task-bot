@@ -40,7 +40,9 @@ def start_message(message):
     btn4 = types.KeyboardButton("Напомнить")
     btn5=types.KeyboardButton("Мои привычки")
     btn6=types.KeyboardButton("Статистика")
-    markup.add(btn1, btn2, btn3, btn4, btn5, btn6)
+    btn7=types.KeyboardButton("Удалить привычку")
+    btn8=types.KeyboardButton("Отметить задачу")
+    markup.add(btn1, btn2, btn3, btn4, btn5, btn6, btn7, btn8)
     
     bot.send_message(message.chat.id, "Выбери действие: ", reply_markup=markup)
 
@@ -49,8 +51,20 @@ def list_tasks(message):
         if not tasks:
             bot.send_message(message.chat.id, "Список задач пуст")
         else:
-            result="\n".join(tasks)
-            bot.send_message(message.chat.id, "Твои задачи\n"+result)
+            # result="\n".join(tasks)
+            # bot.send_message(message.chat.id, "Твои задачи\n"+result)
+            result=""
+            for task in tasks:
+                if "|" in task:
+                    parts=task.split("|")
+                    name=parts[0]
+                    status=parts[1]
+                    mark="Выполнена" if status=="True" else "Не выполнена"
+                    result+=f"{name} - {mark}\n"
+                else:
+                    result+=f"{task} Не выполнена\n"
+            bot.send_message(message.chat.id, "Твои задачи:\n" + result)
+                
             
 @bot.message_handler(func=lambda message: message.text == "Добавить задачу")
 def ask_task(message):
@@ -58,7 +72,7 @@ def ask_task(message):
     bot.register_next_step_handler(message, save_task)
     
 def save_task(message):
-    tasks.append(message.text)   
+    tasks.append(f"{message.text}|False")   
     save_tasks()
     markup=types.ReplyKeyboardMarkup(resize_keyboard=True)
     btn1=types.KeyboardButton("Добавить задачу")
@@ -67,7 +81,9 @@ def save_task(message):
     btn4 = types.KeyboardButton("Напомнить")
     btn5=types.KeyboardButton("Мои привычки")
     btn6=types.KeyboardButton("Статистика")
-    markup.add(btn1, btn2, btn3, btn4, btn5, btn6)
+    btn7=types.KeyboardButton("Удалить привычку")
+    btn8=types.KeyboardButton("Отметить задачу")
+    markup.add(btn1, btn2, btn3, btn4, btn5, btn6, btn7, btn8)
     bot.send_message(message.chat.id, "Задача добавлена", reply_markup=markup)
     
     
@@ -84,9 +100,20 @@ def save_changes(message):
     btn4 = types.KeyboardButton("Напомнить")
     btn5=types.KeyboardButton("Мои привычки")
     btn6=types.KeyboardButton("Статистика")
-    markup.add(btn1, btn2, btn3, btn4, btn5, btn6)
-    if message.text in tasks:
-        tasks.remove(message.text)
+    btn7=types.KeyboardButton("Удалить привычку")
+    btn8=types.KeyboardButton("Отметить задачу")
+    markup.add(btn1, btn2, btn3, btn4, btn5, btn6, btn7, btn8)
+    found=False
+    for task in tasks:
+        if "|" not in task:
+            continue
+        parts=task.split("|")
+        name=parts[0]
+        if name == message.text:
+            tasks.remove(task)
+            found=True
+            break
+    if found:
         save_tasks()
         bot.send_message(message.chat.id, "Изменения сохранены", reply_markup=markup)
     else:
@@ -183,7 +210,9 @@ def handler_habit_answer(message):
     btn4 = types.KeyboardButton("Напомнить")
     btn5 = types.KeyboardButton("Мои привычки")
     btn6=types.KeyboardButton("Статистика")
-    markup.add(btn1, btn2, btn3, btn4, btn5, btn6)
+    btn7=types.KeyboardButton("Удалить привычку")
+    btn8=types.KeyboardButton("Отметить задачу")
+    markup.add(btn1, btn2, btn3, btn4, btn5, btn6, btn7, btn8)
     
     
     if message.text=='Да':
@@ -205,7 +234,14 @@ def handler_habit_answer(message):
         
 @bot.message_handler(func=lambda message: message.text=="Статистика")
 def show_stats(message):
-    tasks_count=len(tasks)
+    done_count=0
+    
+    for task in tasks:
+        if "|" in task:
+            parts=task.split("|")
+            if parts[1]=="True":
+                done_count+=1
+    total_count=len(tasks)
     
     habits_text=""
     if not habits:
@@ -219,10 +255,80 @@ def show_stats(message):
             days=parts[1]
             habits_text+=f"-{name}: {days} дней подряд\n"
     
-    final_text=f"Твоя статистика: \n\n Задач: {tasks_count}\n\n Привычек: \n{habits_text}"
-    if tasks_count>10:
+    final_text=f"Твоя статистика: \n\n Задач: {total_count} Выполнено: {done_count}\n\n Привычек: \n{habits_text}"
+    if total_count>10:
         final_text+="\nМожет сократишь количество задач? Их слишком много"
     bot.send_message(message.chat.id, final_text)
+    
+@bot.message_handler(func=lambda message: message.text=="Удалить привычку")
+def delete(message):
+    bot.send_message(message.chat.id, 'Напиши привычку, которую хочешь удалить')
+    bot.register_next_step_handler(message, save_habit_changes)
+    
+def save_habit_changes(message):
+    markup=types.ReplyKeyboardMarkup(resize_keyboard=True)
+    btn1=types.KeyboardButton("Добавить задачу")
+    btn2=types.KeyboardButton("Мои задачи")
+    btn3=types.KeyboardButton("Удалить задачу")
+    btn4 = types.KeyboardButton("Напомнить")
+    btn5=types.KeyboardButton("Мои привычки")
+    btn6=types.KeyboardButton("Статистика")
+    btn7=types.KeyboardButton("Удалить привычку")
+    btn8=types.KeyboardButton("Отметить задачу")
+    markup.add(btn1, btn2, btn3, btn4, btn5, btn6, btn7, btn8)
+    
+    found=False
+    for habit in habits:
+        if "|" not in habit:
+            continue
+        parts=habit.split("|")
+        name=parts[0]
+    
+        if name==message.text:
+            habits.remove(habit)
+            found=True
+            break
+    if found:
+        with open("habits.txt", "w", encoding='utf-8') as f:
+            for h in habits:
+                f.write(h+"\n")
+        bot.send_message(message.chat.id, "Привычка удалена")
+    else:
+        bot.send_message(message.chat.id, "Привычка не найдена", reply_markup=markup)
+@bot.message_handler(func=lambda message: message.text=="Отметить задачу")
+def ask_mark_task(message):
+    bot.send_message(message.chat.id, "Напиши задачу, которую хочешь отметить как выполненную:")
+    bot.register_next_step_handler(message, mark_task_done)
+
+def mark_task_done(message):
+    markup = types.ReplyKeyboardMarkup(resize_keyboard=True)
+    btn1 = types.KeyboardButton("Добавить задачу")
+    btn2 = types.KeyboardButton("Мои задачи")
+    btn3 = types.KeyboardButton("Удалить задачу")
+    btn4 = types.KeyboardButton("Напомнить")
+    btn5 = types.KeyboardButton("Мои привычки")
+    btn6 = types.KeyboardButton("Статистика")
+    btn7 = types.KeyboardButton("Удалить привычку")
+    btn8 = types.KeyboardButton("Отметить задачу")
+    markup.add(btn1, btn2, btn3, btn4, btn5, btn6, btn7, btn8)
+    
+    found=False
+    for i in range(len(tasks)):
+        if "|" not in tasks[i]:
+            continue
+        parts=tasks[i].split("|")
+        name=parts[0]
+        
+        if name==message.text:
+            tasks[i]=f"{name}|True"
+            found=True
+            break
+        
+    if found:
+        save_tasks()
+        bot.send_message(message.chat.id, "Задача отмечена как выполненная",reply_markup=markup)
+    else:
+        bot.send_message(message.chat.id, "Задача не найдена", reply_markup=markup)
 bot.polling()
     
     
