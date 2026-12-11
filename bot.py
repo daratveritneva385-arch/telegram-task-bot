@@ -182,7 +182,7 @@ def evening_check():
     global user_chat_id
     now=datetime.datetime.now()
     
-    target_time=now.replace(hour=8, minute=46,second=0, microsecond=0)
+    target_time=now.replace(hour=17, minute=28,second=0, microsecond=0)
     
     if target_time<now:
         target_time+=datetime.timedelta(days=1)
@@ -192,44 +192,48 @@ def evening_check():
     time.sleep(second_to_wait)
     
     if user_chat_id is not None:
-        markup=types.ReplyKeyboardMarkup(resize_keyboard=True, one_time_keyboard=True)
-        btn_yes=types.KeyboardButton("Да")
-        btn_no=types.KeyboardButton("Нет")
-        markup.add(btn_yes, btn_no)
+        for habit in habits:
+            habit_name=habit.split("|")[0]
+            markup=types.ReplyKeyboardMarkup(resize_keyboard=True, one_time_keyboard=True)
+            btn_yes=types.KeyboardButton("Да")
+            btn_no=types.KeyboardButton("Нет")
+            markup.add(btn_yes, btn_no)
         
-        
-        habit_name=habits[0].split("|")[0]
-        bot.send_message(user_chat_id, f"Ты выполнил свою привычку '{habit_name}'?", reply_markup=markup)
-
-@bot.message_handler(func=lambda message: message.text in ['Да', 'Нет'])
-def handler_habit_answer(message):
-    markup = types.ReplyKeyboardMarkup(resize_keyboard=True)
-    btn1 = types.KeyboardButton("Добавить задачу")
-    btn2 = types.KeyboardButton("Мои задачи")
-    btn3 = types.KeyboardButton("Удалить задачу")
+            bot.send_message(user_chat_id, f"Ты выполнил свою привычку '{habit_name}'?", reply_markup=markup)
+            bot.register_next_step_handler_by_chat_id(user_chat_id, save_habit_answer, habit_name)
+            time.sleep(2)
+            
+            
+def save_habit_answer(message, habit_name):
+    markup=types.ReplyKeyboardMarkup(resize_keyboard=True)
+    btn1=types.KeyboardButton("Добавить задачу")
+    btn2=types.KeyboardButton("Мои задачи")
+    btn3=types.KeyboardButton("Удалить задачу")
     btn4 = types.KeyboardButton("Напомнить")
-    btn5 = types.KeyboardButton("Мои привычки")
+    btn5=types.KeyboardButton("Мои привычки")
     btn6=types.KeyboardButton("Статистика")
     btn7=types.KeyboardButton("Удалить привычку")
     btn8=types.KeyboardButton("Отметить задачу")
     markup.add(btn1, btn2, btn3, btn4, btn5, btn6, btn7, btn8)
     
-    
-    if message.text=='Да':
-        global count
-        count+=1
-        
-        habit_parts=habits[0].split("|")
-        new_habit_str=f"{habit_parts[0]}|{count}"
-        habits[0]=new_habit_str
-        
-        with open("habits.txt", "w", encoding="utf-8") as f:
-            for h in habits:
-                f.write(h+"\n")
-                
-        bot.send_message(message.chat.id, f"Хорошая работа! Ты выполняешь эту привычку {count} дней подряд", reply_markup=markup)
+    if message.text == "Да":
+        for i in range(len(habits)):
+            parts = habits[i].split("|")
+            name = parts[0]
+            days = int(parts[1])
+                        
+            if name == habit_name:
+                new_days = days + 1
+                habits[i] = f"{name}|{new_days}"
+                            
+                with open("habits.txt", "w", encoding="utf-8") as f:
+                    for h in habits:
+                        f.write(h + "\n")
+
+                bot.send_message(message.chat.id, f"Круто! Ты выполняешь '{name}' уже {new_days} дней подряд", reply_markup=markup)
+                break 
     else:
-        bot.send_message(message.chat.id, "Ничего страшного, завтра будет новый день!", reply_markup=markup)
+        bot.send_message(message.chat.id, "Ничего страшного, завтра новый день. Все только будет", reply_markup=markup)
         
         
 @bot.message_handler(func=lambda message: message.text=="Статистика")
@@ -329,6 +333,19 @@ def mark_task_done(message):
         bot.send_message(message.chat.id, "Задача отмечена как выполненная",reply_markup=markup)
     else:
         bot.send_message(message.chat.id, "Задача не найдена", reply_markup=markup)
+
+@bot.message_handler(commands=['add'])
+def cmd_add(message):
+    ask_task(message)
+    
+@bot.message_handler(commands=['list'])
+def cmd_List(message):
+    list_tasks(message)
+    
+@bot.message_handler(commands=['stats'])
+def cmd_stats(message):
+    show_stats(message)
+
 bot.polling()
     
     
